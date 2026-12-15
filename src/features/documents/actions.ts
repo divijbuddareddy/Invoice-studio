@@ -76,6 +76,7 @@ export async function duplicateDocument(src: DocumentRecord, asType?: DocType): 
     bankAccount: src.bankAccount ?? defaultBankAccountForTaxMode(src.taxMode),
     items: src.items.map((i) => ({ ...i, id: uid() })),
     advancePaid: 0,
+    tdsRate: type === 'invoice' || type === 'proforma' ? (src.tdsRate ?? 0) : 0,
     recurrenceId: undefined,
     recurrencePeriod: undefined,
     convertedToId: undefined,

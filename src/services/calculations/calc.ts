@@ -8,7 +8,9 @@
 //   tax per line on the taxable value, per the line's tax rate and treatment
 //   additional charges (each with its own tax rate)
 //   optional round-off to whole currency units
-//   balance = grand total − advance − recorded payments
+//   TDS (withheld by the client) on the pre-tax value: taxable value + charges, excluding GST
+//   net payable = grand total − TDS
+//   balance = net payable − advance − recorded payments
 
 import type { Charge, DiscountType, LineItem, TaxMode, TaxTreatment } from '../../types';
 import { currencyDigits, roundHalf, toMinor } from '../../utils/money';
@@ -53,6 +55,10 @@ export interface Totals {
   taxMinor: number;
   roundOffMinor: number;
   grandTotalMinor: number;
+  tdsRate: number; // percent; 0 = no TDS
+  tdsBaseMinor: number; // pre-tax value TDS is computed on
+  tdsMinor: number; // amount withheld by the client
+  netPayableMinor: number; // grand total − TDS
   paidMinor: number;
   balanceMinor: number;
 }
@@ -67,6 +73,8 @@ export interface CalcInput {
   charges: Charge[];
   advancePaid: number;
   roundOff: boolean;
+  /** TDS percent the client deducts at source on the pre-tax value (0/undefined = none). */
+  tdsRate?: number;
   /** Additional recorded payments (major units). */
   paymentsTotal?: number;
   /** 'paid' marks the document as fully settled: no balance remains due. */
@@ -189,10 +197,14 @@ export function calculateTotals(input: CalcInput): Totals {
     roundOffMinor = roundHalf(beforeRound / unit) * unit - beforeRound;
   }
   const grandTotalMinor = beforeRound + roundOffMinor;
+  const tdsRate = clamp(safe(input.tdsRate ?? 0), 0, 100);
+  const tdsBaseMinor = tdsRate > 0 ? Math.max(0, taxableMinor + chargesMinor) : 0;
+  const tdsMinor = tdsRate > 0 ? Math.min(roundHalf((tdsBaseMinor * tdsRate) / 100), Math.max(0, grandTotalMinor)) : 0;
+  const netPayableMinor = grandTotalMinor - tdsMinor;
   const recordedPaidMinor =
     Math.max(0, toMinor(safe(input.advancePaid), currency)) + Math.max(0, toMinor(safe(input.paymentsTotal ?? 0), currency));
   // Payment terms "Paid": the full amount is treated as received, so nothing is due.
-  const paidMinor = input.paymentTerms === 'paid' ? Math.max(recordedPaidMinor, grandTotalMinor) : recordedPaidMinor;
+  const paidMinor = input.paymentTerms === 'paid' ? Math.max(recordedPaidMinor, netPayableMinor) : recordedPaidMinor;
 
   return {
     currency,
@@ -208,7 +220,11 @@ export function calculateTotals(input: CalcInput): Totals {
     taxMinor,
     roundOffMinor,
     grandTotalMinor,
+    tdsRate,
+    tdsBaseMinor,
+    tdsMinor,
+    netPayableMinor,
     paidMinor,
-    balanceMinor: grandTotalMinor - paidMinor,
+    balanceMinor: netPayableMinor - paidMinor,
   };
 }

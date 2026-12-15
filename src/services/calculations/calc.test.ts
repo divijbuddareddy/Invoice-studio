@@ -151,4 +151,20 @@ describe('payment terms "Paid"', () => {
     expect(paid.paidMinor).toBe(paid.grandTotalMinor);
     expect(paid.balanceMinor).toBe(0);
   });
+
+  it('deducts TDS on the pre-GST value and reduces the net payable', () => {
+    const items = [line({ quantity: 1, rate: 34750, taxRate: 18 })];
+    const t = calculateTotals(base({ items, taxMode: 'intra', tdsRate: 2 }));
+    expect(t.taxMinor).toBe(625500); // CGST 3,127.50 + SGST 3,127.50
+    expect(t.grandTotalMinor).toBe(4100500);
+    expect(t.tdsBaseMinor).toBe(3475000);
+    expect(t.tdsMinor).toBe(69500);
+    expect(t.netPayableMinor).toBe(4031000);
+    expect(t.balanceMinor).toBe(4031000);
+    const paid = calculateTotals(base({ items, taxMode: 'intra', tdsRate: 2, paymentTerms: 'paid' }));
+    expect(paid.balanceMinor).toBe(0);
+    const none = calculateTotals(base({ items, taxMode: 'intra' }));
+    expect(none.tdsMinor).toBe(0);
+    expect(none.netPayableMinor).toBe(none.grandTotalMinor);
+  });
 });

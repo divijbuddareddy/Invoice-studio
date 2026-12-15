@@ -204,6 +204,8 @@ export interface DocumentRecord {
   charges: Charge[];
   advancePaid: number; // major units, recorded on the document itself
   roundOff: boolean;
+  /** TDS percent deducted by the client on the pre-tax value (invoice / proforma). 0 or missing = none. */
+  tdsRate?: number;
   notes: string;
   terms: string;
   footer: string;
