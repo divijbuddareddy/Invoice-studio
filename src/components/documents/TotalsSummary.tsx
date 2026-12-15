@@ -21,7 +21,13 @@ export default function TotalsSummary({ totals, showPaid, discountLabel }: { tot
       {totals.taxRows.map((t) => <Row key={`${t.label}${t.rate}`} label={`${t.label} @ ${t.rate}%`} value={f(t.taxMinor)} />)}
       {totals.roundOffMinor !== 0 && <Row label="Round off" value={f(totals.roundOffMinor)} />}
       <div className="my-1 border-t border-slate-200" />
-      <Row label="Grand total" value={f(totals.grandTotalMinor)} strong />
+      <Row label={showPaid && totals.tdsMinor > 0 ? 'Total invoice amount' : 'Grand total'} value={f(totals.grandTotalMinor)} strong />
+      {showPaid && totals.tdsMinor > 0 && (
+        <>
+          <Row label={`Less: TDS @ ${totals.tdsRate}% on ${f(totals.tdsBaseMinor)}`} value={`−${f(totals.tdsMinor)}`} />
+          <Row label="Net amount payable" value={f(totals.netPayableMinor)} strong />
+        </>
+      )}
       {showPaid && (
         <>
           <Row label="Advance / amount paid" value={f(totals.paidMinor)} />

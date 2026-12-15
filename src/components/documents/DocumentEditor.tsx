@@ -436,6 +436,10 @@ export default function DocumentEditor({ type, id }: { type: DocType; id?: strin
                 <NumberInput label={`Advance already received (${doc.currency})`} value={doc.advancePaid} onChange={(n) => patch({ advancePaid: n })}
                   hint="For payments received before this invoice. Record later payments from the invoice page." />
               )}
+              {(type === 'invoice' || type === 'proforma') && (
+                <NumberInput label="TDS deducted by client (%)" value={doc.tdsRate ?? 0} onChange={(n) => patch({ tdsRate: Math.min(100, Math.max(0, n)) })}
+                  hint="Calculated on the value before GST (e.g. 2% for 194C, 10% for 194J). Shown as “Less: TDS” and reduces the net amount payable. 0 = none." />
+              )}
             </div>
             <div className="mt-4">
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Additional charges</p>

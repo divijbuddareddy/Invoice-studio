@@ -278,7 +278,7 @@ export function newDocument(type: DocType, settings: AppSettings, company: Compa
     taxMode: settings.defaultTaxMode, taxLabel: 'VAT',
     bankAccount: defaultBankAccountForTaxMode(settings.defaultTaxMode),
     items: [emptyLine(settings.defaultTaxRate)], invoiceDiscountType: 'percent', invoiceDiscountValue: 0, charges: [],
-    advancePaid: 0, roundOff: false, notes: type === 'purchase-order' ? '' : company.defaultNotes,
+    advancePaid: 0, roundOff: false, tdsRate: 0, notes: type === 'purchase-order' ? '' : company.defaultNotes,
     terms:
       type === 'purchase-order'
         ? 'Please quote this purchase order number on all invoices and delivery documents.'

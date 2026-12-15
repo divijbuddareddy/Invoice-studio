@@ -445,7 +445,14 @@ function totalRows(c: Ctx, doc: DocumentRecord, t: Totals, showPaid: boolean): {
   for (const ch of t.charges) rows.push({ label: ch.label || 'Additional charge', value: f(ch.amountMinor) });
   for (const tr of t.taxRows) rows.push({ label: `${tr.label} @ ${tr.rate}%`, value: f(tr.taxMinor) });
   if (t.roundOffMinor) rows.push({ label: 'Round off', value: `${t.roundOffMinor > 0 ? '+' : ''}${f(t.roundOffMinor)}` });
-  rows.push({ label: `Total (${cur})`, value: money(c, t.grandTotalMinor, cur), grand: true });
+  if (showPaid && t.tdsMinor > 0) {
+    const baseText = money(c, t.tdsBaseMinor, cur).replace(/\.00$/, '');
+    rows.push({ label: 'Total invoice amount', value: f(t.grandTotalMinor), strong: true });
+    rows.push({ label: `Less: TDS @ ${t.tdsRate}% on ${baseText}`, value: `-${f(t.tdsMinor)}` });
+    rows.push({ label: `Net amount payable (${cur})`, value: money(c, t.netPayableMinor, cur), grand: true });
+  } else {
+    rows.push({ label: `Total (${cur})`, value: money(c, t.grandTotalMinor, cur), grand: true });
+  }
   if (showPaid && t.paidMinor > 0) {
     rows.push({ label: 'Amount paid', value: f(t.paidMinor) });
     rows.push({ label: 'Balance due', value: money(c, t.balanceMinor, cur), strong: true });
