@@ -53,12 +53,18 @@ export interface Totals {
   chargesMinor: number; // Σ charges before tax
   taxRows: TaxRow[];
   taxMinor: number;
+  baseAmountMinor: number; // taxableMinor + chargesMinor (pre-tax base amount)
+  cgstMinor: number;
+  sgstMinor: number;
+  igstMinor: number;
+  otherTaxMinor: number;
   roundOffMinor: number;
   grandTotalMinor: number;
   tdsRate: number; // percent; 0 = no TDS
   tdsBaseMinor: number; // pre-tax value TDS is computed on
   tdsMinor: number; // amount withheld by the client
   netPayableMinor: number; // grand total − TDS
+  advanceMinor: number;
   paidMinor: number;
   balanceMinor: number;
 }
@@ -201,10 +207,22 @@ export function calculateTotals(input: CalcInput): Totals {
   const tdsBaseMinor = tdsRate > 0 ? Math.max(0, taxableMinor + chargesMinor) : 0;
   const tdsMinor = tdsRate > 0 ? Math.min(roundHalf((tdsBaseMinor * tdsRate) / 100), Math.max(0, grandTotalMinor)) : 0;
   const netPayableMinor = grandTotalMinor - tdsMinor;
+  const advanceMinor = Math.max(0, toMinor(safe(input.advancePaid), currency));
   const recordedPaidMinor =
-    Math.max(0, toMinor(safe(input.advancePaid), currency)) + Math.max(0, toMinor(safe(input.paymentsTotal ?? 0), currency));
+    advanceMinor + Math.max(0, toMinor(safe(input.paymentsTotal ?? 0), currency));
   // Payment terms "Paid": the full amount is treated as received, so nothing is due.
   const paidMinor = input.paymentTerms === 'paid' ? Math.max(recordedPaidMinor, netPayableMinor) : recordedPaidMinor;
+
+  let cgstMinor = 0;
+  let sgstMinor = 0;
+  let igstMinor = 0;
+  let otherTaxMinor = 0;
+  for (const r of taxRows) {
+    if (r.label === 'CGST') cgstMinor += r.taxMinor;
+    else if (r.label === 'SGST') sgstMinor += r.taxMinor;
+    else if (r.label === 'IGST') igstMinor += r.taxMinor;
+    else otherTaxMinor += r.taxMinor;
+  }
 
   return {
     currency,
@@ -218,12 +236,18 @@ export function calculateTotals(input: CalcInput): Totals {
     chargesMinor,
     taxRows,
     taxMinor,
+    baseAmountMinor: taxableMinor + chargesMinor,
+    cgstMinor,
+    sgstMinor,
+    igstMinor,
+    otherTaxMinor,
     roundOffMinor,
     grandTotalMinor,
     tdsRate,
     tdsBaseMinor,
     tdsMinor,
     netPayableMinor,
+    advanceMinor,
     paidMinor,
     balanceMinor: netPayableMinor - paidMinor,
   };

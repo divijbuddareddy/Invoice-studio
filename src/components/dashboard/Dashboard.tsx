@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FilePlus2, FileText, Receipt, UserPlus, Wallet, AlertTriangle, CheckCircle2, Files, Database } from 'lucide-react';
+import { FilePlus2, FileText, Mail, Receipt, UserPlus, Wallet, AlertTriangle, CheckCircle2, Files, Database } from 'lucide-react';
 import { DOC_META, STATUS_LABEL } from '../../services/domain';
-import { useClients, useDocuments, usePayments, useServices, useSettings } from '../../services/storage/db';
+import { useClients, useCompany, useDocuments, usePayments, useServices, useSettings } from '../../services/storage/db';
 import { docSummary } from '../../features/payments/payments';
+import { buildPendingPaymentReminders } from '../../features/notifications/notifications';
+import { isEmailConfigured, sendClientPaymentReminder, sendTeamPaymentReminder } from '../../services/email/email';
 import { formatMoney } from '../../utils/money';
 import { formatDate } from '../../utils/misc';
-import { EmptyState, Loading, PageHeader, StatusBadge } from '../ui';
+import { EmptyState, Loading, PageHeader, StatusBadge, useToast } from '../ui';
 import PaymentDialog from '../receipt/PaymentDialog';
 import type { DocStatus } from '../../types';
 
@@ -16,10 +18,13 @@ export default function Dashboard() {
   const clients = useClients();
   const services = useServices();
   const settings = useSettings();
+  const company = useCompany();
+  const toast = useToast();
   const [status, setStatus] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [payOpen, setPayOpen] = useState(false);
+  const [emailBusy, setEmailBusy] = useState(false);
 
   const data = useMemo(() => {
     if (!docs) return null;
@@ -41,8 +46,9 @@ export default function Dashboard() {
       byCurrency.set(r.d.currency, m);
     }
     const recent = [...rows].sort((a, b) => b.d.updatedAt.localeCompare(a.d.updatedAt)).slice(0, 8);
-    return { rows, byCurrency: [...byCurrency.entries()].sort((a, b) => b[1].value - a[1].value), recent };
-  }, [docs, payments, status, from, to]);
+    const reminders = buildPendingPaymentReminders(docs, payments ?? [], settings?.readNotificationIds ?? []).slice(0, 6);
+    return { rows, byCurrency: [...byCurrency.entries()].sort((a, b) => b[1].value - a[1].value), recent, reminders };
+  }, [docs, payments, settings?.readNotificationIds, status, from, to]);
 
   if (!data || !settings) return <Loading />;
   const empty = (docs?.length ?? 0) === 0;
@@ -93,6 +99,92 @@ export default function Dashboard() {
         Money totals cover finalised, non-cancelled invoices in {cur}.
         {data.byCurrency.length > 1 && ' Other currencies: ' + data.byCurrency.slice(1).map(([c, v]) => `${c} — value ${formatMoney(v.value, c)}, outstanding ${formatMoney(v.outstanding, c)}`).join('; ') + '.'}
       </p>
+
+      {data.reminders.length > 0 && (
+        <section className="card mb-5 border-amber-200">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 bg-amber-50/70 px-4 py-2.5">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-amber-950">
+              <AlertTriangle size={15} className="text-amber-600" />
+              Pending payment reminders ({data.reminders.length})
+            </h2>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                disabled={emailBusy}
+                onClick={async () => {
+                  if (!isEmailConfigured(settings)) {
+                    toast('info', 'Configure your Resend endpoint in Settings → Email & reminders first.');
+                    return;
+                  }
+                  setEmailBusy(true);
+                  try {
+                    await sendTeamPaymentReminder(data.reminders, settings, company);
+                    toast('success', 'Team payment reminder email sent');
+                  } catch (e) {
+                    toast('error', e instanceof Error ? e.message : 'Failed to send team reminder');
+                  } finally {
+                    setEmailBusy(false);
+                  }
+                }}
+              >
+                <Mail size={13} /> Remind team (Email)
+              </button>
+              <Link to="/history" className="text-xs font-medium text-brand-700 hover:underline">View in history</Link>
+            </div>
+          </div>
+          <ul className="divide-y divide-slate-100">
+            {data.reminders.map((r) => {
+              const doc = (docs ?? []).find((d) => d.id === r.documentId);
+              return (
+                <li key={r.id} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-slate-50">
+                  <Link to={`/d/invoice/${r.documentId}`} className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium text-slate-900">{r.invoiceNumber} · {r.clientName}</div>
+                    <div className="truncate text-xs text-slate-500">
+                      {r.daysOverdue === null
+                        ? 'No due date'
+                        : r.daysOverdue > 0
+                          ? `Overdue by ${r.daysOverdue} day${r.daysOverdue === 1 ? '' : 's'} (due ${formatDate(r.dueDate)})`
+                          : r.daysOverdue === 0
+                            ? `Due today (${formatDate(r.dueDate)})`
+                            : `Due in ${Math.abs(r.daysOverdue)} day${Math.abs(r.daysOverdue) === 1 ? '' : 's'} (${formatDate(r.dueDate)})`}
+                    </div>
+                  </Link>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {doc && doc.client.email.trim() && (
+                      <button
+                        type="button"
+                        className="btn-ghost btn-sm"
+                        disabled={emailBusy}
+                        title={`Email payment reminder to ${doc.client.email}`}
+                        onClick={async () => {
+                          if (!isEmailConfigured(settings)) {
+                            toast('info', 'Configure your Resend endpoint in Settings → Email & reminders first.');
+                            return;
+                          }
+                          setEmailBusy(true);
+                          try {
+                            await sendClientPaymentReminder(doc, payments ?? [], settings);
+                            toast('success', `Reminder emailed to ${doc.client.email}`);
+                          } catch (e) {
+                            toast('error', e instanceof Error ? e.message : 'Failed to send client reminder');
+                          } finally {
+                            setEmailBusy(false);
+                          }
+                        }}
+                      >
+                        <Mail size={13} /> Remind client
+                      </button>
+                    )}
+                    <span className="text-sm font-semibold tabular-nums text-slate-900">{formatMoney(r.balanceMinor, r.currency)}</span>
+                    <StatusBadge status={r.status} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <section className="card xl:col-span-2">

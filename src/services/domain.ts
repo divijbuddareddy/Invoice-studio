@@ -228,6 +228,10 @@ export const defaultSettings = (): AppSettings => ({
   servicesSeeded: false,
   lastBackupAt: '',
   readNotificationIds: [],
+  emailEndpointUrl: '',
+  emailFrom: '',
+  teamReminderEmails: '',
+  autoSendInvoiceEmail: false,
 });
 
 export function formatNumbering(rule: NumberingRule, date = todayStr()): string {

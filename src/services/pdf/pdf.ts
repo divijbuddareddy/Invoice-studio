@@ -440,7 +440,7 @@ function totalRows(c: Ctx, doc: DocumentRecord, t: Totals, showPaid: boolean): {
     const pct = doc.invoiceDiscountType === 'percent' ? ` (${doc.invoiceDiscountValue}%)` : '';
     rows.push({ label: `Discount${pct}`, value: `-${f(t.invoiceDiscountMinor)}` });
   }
-  if (doc.taxMode !== 'none') rows.push({ label: 'Taxable value', value: f(t.taxableMinor - t.nonTaxableMinor) });
+  rows.push({ label: 'Base amount', value: f(t.baseAmountMinor) });
   if (t.nonTaxableMinor) rows.push({ label: 'Zero-rated / exempt / non-GST', value: f(t.nonTaxableMinor) });
   for (const ch of t.charges) rows.push({ label: ch.label || 'Additional charge', value: f(ch.amountMinor) });
   for (const tr of t.taxRows) rows.push({ label: `${tr.label} @ ${tr.rate}%`, value: f(tr.taxMinor) });
@@ -451,10 +451,11 @@ function totalRows(c: Ctx, doc: DocumentRecord, t: Totals, showPaid: boolean): {
     rows.push({ label: `Less: TDS @ ${t.tdsRate}% on ${baseText}`, value: `-${f(t.tdsMinor)}` });
     rows.push({ label: `Net amount payable (${cur})`, value: money(c, t.netPayableMinor, cur), grand: true });
   } else {
-    rows.push({ label: `Total (${cur})`, value: money(c, t.grandTotalMinor, cur), grand: true });
+    rows.push({ label: `Total invoice amount (${cur})`, value: money(c, t.grandTotalMinor, cur), grand: true });
   }
+  if (showPaid && t.advanceMinor > 0) rows.push({ label: 'Advance payment', value: f(t.advanceMinor) });
   if (showPaid && t.paidMinor > 0) {
-    rows.push({ label: 'Amount paid', value: f(t.paidMinor) });
+    rows.push({ label: 'Total paid', value: f(t.paidMinor) });
     rows.push({ label: 'Balance due', value: money(c, t.balanceMinor, cur), strong: true });
   }
   return rows;

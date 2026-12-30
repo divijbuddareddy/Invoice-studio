@@ -129,7 +129,7 @@ function BucketTable({ title, first, rows, f, extra, total, taxOnly, note }: {
       <td className="text-right tabular-nums">{f(b.taxableMinor)}</td>
       {showGst && <><td className="text-right tabular-nums">{f(b.cgstMinor)}</td><td className="text-right tabular-nums">{f(b.sgstMinor)}</td><td className="text-right tabular-nums">{f(b.igstMinor)}</td></>}
       {showOther && <td className="text-right tabular-nums">{f(b.otherTaxMinor)}</td>}
-      {!taxOnly && <><td className="text-right tabular-nums">{f(b.totalMinor)}</td><td className="text-right tabular-nums">{f(b.paidMinor)}</td><td className="text-right tabular-nums">{f(b.outstandingMinor)}</td></>}
+      {!taxOnly && <><td className="text-right tabular-nums">{f(b.totalMinor)}</td><td className="text-right tabular-nums">{f(b.advanceMinor)}</td><td className="text-right tabular-nums">{f(b.paidMinor)}</td><td className="text-right tabular-nums">{f(b.outstandingMinor)}</td></>}
       {extra && <td className="text-right tabular-nums">{extra.cell(b)}</td>}
     </>
   );
@@ -141,10 +141,10 @@ function BucketTable({ title, first, rows, f, extra, total, taxOnly, note }: {
             <tr>
               <th>{first}</th>
               {!taxOnly && <th className="text-right">Invoices</th>}
-              <th className="text-right">Taxable</th>
+              <th className="text-right">Base Amount</th>
               {showGst && <><th className="text-right">CGST</th><th className="text-right">SGST</th><th className="text-right">IGST</th></>}
               {showOther && <th className="text-right">Other tax</th>}
-              {!taxOnly && <><th className="text-right">Total</th><th className="text-right">Paid</th><th className="text-right">Outstanding</th></>}
+              {!taxOnly && <><th className="text-right">Total Invoice Amount</th><th className="text-right">Advance Payment</th><th className="text-right">Paid</th><th className="text-right">Outstanding</th></>}
               {extra && <th className="text-right">{extra.head}</th>}
             </tr>
           </thead>

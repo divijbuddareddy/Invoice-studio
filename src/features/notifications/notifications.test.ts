@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildInvoiceNotifications, daysBetween, invoiceReminderDue } from './notifications';
+import { buildInvoiceNotifications, buildPendingPaymentReminders, daysBetween, invoiceReminderDue } from './notifications';
 import { defaultSettings, emptyCompany, newDocument } from '../../services/domain';
 import type { DocumentRecord } from '../../types';
 
@@ -85,5 +85,46 @@ describe('invoice billing notifications', () => {
     expect(list).toHaveLength(2);
     expect(list[0]).toMatchObject({ id: 'y1:2026-12-05', read: false });
     expect(list[1]).toMatchObject({ id: 'm1:2026-11-30', read: true });
+  });
+});
+
+describe('pending payment reminders', () => {
+  it('returns finalised unpaid/partially-paid/overdue invoices sorted by unread and overdue severity', () => {
+    const overdue = makeInvoice({
+      id: 'p1',
+      number: 'INV-OVERDUE',
+      dueDate: '2026-11-20',
+      items: [{ id: '1', description: 'Dev', serviceCode: '', quantity: 1, unit: 'fixed', customUnit: '', rate: 1000, discountType: 'fixed', discountValue: 0, taxRate: 18, taxTreatment: 'taxable' }],
+    });
+    const upcoming = makeInvoice({
+      id: 'p2',
+      number: 'INV-UPCOMING',
+      dueDate: '2026-11-28',
+      items: [{ id: '2', description: 'Design', serviceCode: '', quantity: 1, unit: 'fixed', customUnit: '', rate: 500, discountType: 'fixed', discountValue: 0, taxRate: 18, taxTreatment: 'taxable' }],
+    });
+    const draft = makeInvoice({
+      id: 'p3',
+      number: 'INV-DRAFT',
+      status: 'draft',
+      dueDate: '2026-11-10',
+      items: [{ id: '3', description: 'Draft', serviceCode: '', quantity: 1, unit: 'fixed', customUnit: '', rate: 200, discountType: 'fixed', discountValue: 0, taxRate: 0, taxTreatment: 'taxable' }],
+    });
+    const paid = makeInvoice({
+      id: 'p4',
+      number: 'INV-PAID',
+      dueDate: '2026-11-10',
+      advancePaid: 1000,
+      taxMode: 'none',
+      items: [{ id: '4', description: 'Paid', serviceCode: '', quantity: 1, unit: 'fixed', customUnit: '', rate: 1000, discountType: 'fixed', discountValue: 0, taxRate: 0, taxTreatment: 'taxable' }],
+    });
+
+    const list = buildPendingPaymentReminders([upcoming, draft, paid, overdue], [], [], '2026-11-25');
+    expect(list).toHaveLength(2);
+    expect(list[0]).toMatchObject({ invoiceNumber: 'INV-OVERDUE', daysOverdue: 5, balanceMinor: 118000, read: false });
+    expect(list[1]).toMatchObject({ invoiceNumber: 'INV-UPCOMING', daysOverdue: -3, balanceMinor: 59000, read: false });
+
+    const withRead = buildPendingPaymentReminders([upcoming, overdue], [], ['pay:p1:2026-11-20'], '2026-11-25');
+    expect(withRead[0]).toMatchObject({ invoiceNumber: 'INV-UPCOMING', read: false });
+    expect(withRead[1]).toMatchObject({ invoiceNumber: 'INV-OVERDUE', read: true });
   });
 });

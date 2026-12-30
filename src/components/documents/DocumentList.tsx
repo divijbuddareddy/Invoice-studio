@@ -137,6 +137,16 @@ export default function DocumentList({ type }: { type?: DocType }) {
                     </div>
                     <div className="shrink-0 text-right">
                       <div className="font-semibold tabular-nums">{formatMoney(totals.grandTotalMinor, d.currency)}</div>
+                      {(totals.cgstMinor > 0 || totals.sgstMinor > 0) && (
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          Base {formatMoney(totals.baseAmountMinor, d.currency)} · CGST {formatMoney(totals.cgstMinor, d.currency)} · SGST {formatMoney(totals.sgstMinor, d.currency)}
+                        </div>
+                      )}
+                      {totals.advanceMinor > 0 && (
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          Advance {formatMoney(totals.advanceMinor, d.currency)}
+                        </div>
+                      )}
                       <div className="mt-1"><StatusBadge status={s} /></div>
                     </div>
                   </div>
@@ -154,7 +164,11 @@ export default function DocumentList({ type }: { type?: DocType }) {
                   <th><SortBtn k="client" label="Client" /></th>
                   <th><SortBtn k="date" label="Date" /></th>
                   <th>{type ? DOC_META[type].dueLabel || 'Reference' : 'Due'}</th>
-                  <th className="text-right"><SortBtn k="amount" label="Amount" /></th>
+                  <th className="text-right">Base Amount</th>
+                  <th className="text-right">CGST</th>
+                  <th className="text-right">SGST</th>
+                  <th className="text-right"><SortBtn k="amount" label="Total Invoice Amount" /></th>
+                  {(!type || type === 'invoice' || type === 'proforma') && <th className="text-right">Advance Payment</th>}
                   {(!type || type === 'invoice') && <th className="text-right">Balance</th>}
                   <th>Status</th>
                   <th className="sr-only">Actions</th>
@@ -168,7 +182,15 @@ export default function DocumentList({ type }: { type?: DocType }) {
                     <td className="max-w-[220px] truncate">{d.client.name || '—'}{d.projectName && <div className="truncate text-xs text-slate-500">{d.projectName}</div>}</td>
                     <td className="whitespace-nowrap">{formatDate(d.issueDate)}</td>
                     <td className="whitespace-nowrap text-slate-600">{d.dueDate ? formatDate(d.dueDate) : d.referenceNumber || '—'}</td>
-                    <td className="whitespace-nowrap text-right tabular-nums">{formatMoney(totals.grandTotalMinor, d.currency)}</td>
+                    <td className="whitespace-nowrap text-right tabular-nums">{formatMoney(totals.baseAmountMinor, d.currency)}</td>
+                    <td className="whitespace-nowrap text-right tabular-nums">{totals.cgstMinor > 0 ? formatMoney(totals.cgstMinor, d.currency) : '—'}</td>
+                    <td className="whitespace-nowrap text-right tabular-nums">{totals.sgstMinor > 0 ? formatMoney(totals.sgstMinor, d.currency) : '—'}</td>
+                    <td className="whitespace-nowrap text-right font-medium tabular-nums">{formatMoney(totals.grandTotalMinor, d.currency)}</td>
+                    {(!type || type === 'invoice' || type === 'proforma') && (
+                      <td className="whitespace-nowrap text-right tabular-nums">
+                        {d.type === 'invoice' || d.type === 'proforma' ? formatMoney(totals.advanceMinor, d.currency) : '—'}
+                      </td>
+                    )}
                     {(!type || type === 'invoice') && <td className="whitespace-nowrap text-right tabular-nums">{d.type === 'invoice' ? formatMoney(Math.max(0, totals.balanceMinor), d.currency) : '—'}</td>}
                     <td><StatusBadge status={s} /></td>
                     <td className="whitespace-nowrap text-right">

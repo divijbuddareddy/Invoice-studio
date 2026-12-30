@@ -1,6 +1,7 @@
 // Pure billing-reminder notification logic for recurring invoices.
 
-import type { BillingFrequency, DocumentRecord } from '../../types';
+import type { BillingFrequency, DocStatus, DocumentRecord, Payment } from '../../types';
+import { docSummary } from '../payments/payments';
 import { addMonths, parseDate, todayStr } from '../../utils/misc';
 
 export type RecurringBillingFrequency = Exclude<BillingFrequency, 'one-time'>;
@@ -100,4 +101,60 @@ export function buildInvoiceNotifications(
     out.push({ ...due, read: readSet.has(due.id) });
   }
   return out.sort((a, b) => Number(a.read) - Number(b.read) || a.daysUntilDue - b.daysUntilDue || a.invoiceNumber.localeCompare(b.invoiceNumber));
+}
+
+export interface PendingPaymentReminder {
+  id: string;
+  documentId: string;
+  invoiceNumber: string;
+  clientName: string;
+  currency: string;
+  balanceMinor: number;
+  grandTotalMinor: number;
+  dueDate: string;
+  status: DocStatus;
+  /** Positive when overdue, 0 when due today, negative when due in the future, null when no due date. */
+  daysOverdue: number | null;
+  read: boolean;
+}
+
+/** Build sorted in-app team reminders for finalised invoices with an outstanding balance. */
+export function buildPendingPaymentReminders(
+  docs: DocumentRecord[],
+  payments: Payment[] = [],
+  readIds: string[] = [],
+  today = todayStr(),
+): PendingPaymentReminder[] {
+  const readSet = new Set(readIds);
+  const out: PendingPaymentReminder[] = [];
+  for (const doc of docs) {
+    if (doc.type !== 'invoice' || doc.archived || doc.status === 'draft' || doc.status === 'cancelled') continue;
+    const { totals, status } = docSummary(doc, payments);
+    if (status === 'cancelled' || status === 'paid' || totals.balanceMinor <= 0) continue;
+
+    const dueDate = doc.dueDate || '';
+    const daysOverdue = dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? daysBetween(dueDate, today) : null;
+    const id = `pay:${doc.id}:${dueDate || doc.issueDate}`;
+    out.push({
+      id,
+      documentId: doc.id,
+      invoiceNumber: doc.number,
+      clientName: doc.client.name || 'No client',
+      currency: doc.currency,
+      balanceMinor: totals.balanceMinor,
+      grandTotalMinor: totals.grandTotalMinor,
+      dueDate,
+      status,
+      daysOverdue,
+      read: readSet.has(id),
+    });
+  }
+  return out.sort((a, b) => {
+    const readDiff = Number(a.read) - Number(b.read);
+    if (readDiff !== 0) return readDiff;
+    const aOver = a.daysOverdue ?? -999_999;
+    const bOver = b.daysOverdue ?? -999_999;
+    if (aOver !== bOver) return bOver - aOver;
+    return a.invoiceNumber.localeCompare(b.invoiceNumber);
+  });
 }

@@ -218,7 +218,8 @@ describe('app smoke test', { timeout: 30_000 }, () => {
     await visit('#/');
     const badges = () => [...container.querySelectorAll('[data-testid="notification-count"]')];
     expect(badges().length).toBeGreaterThan(0);
-    expect(badges()[0].textContent).toBe('2');
+    const beforeCount = Number(badges()[0].textContent);
+    expect(beforeCount).toBeGreaterThanOrEqual(2);
 
     const bellBtn = container.querySelector('[aria-label^="Notifications"]') as HTMLButtonElement | null;
     expect(bellBtn).not.toBeNull();
@@ -236,7 +237,7 @@ describe('app smoke test', { timeout: 30_000 }, () => {
     await act(async () => { firstItem!.click(); });
     await settle();
 
-    expect(badges()[0].textContent).toBe('1');
+    expect(Number(badges()[0].textContent)).toBe(beforeCount - 1);
   });
 
   it('raised no uncaught errors', () => {

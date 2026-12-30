@@ -168,3 +168,20 @@ describe('payment terms "Paid"', () => {
     expect(none.netPayableMinor).toBe(none.grandTotalMinor);
   });
 });
+
+describe('tax breakdown and advance payment fields', () => {
+  it('exposes baseAmountMinor, cgstMinor, sgstMinor, igstMinor, and advanceMinor', () => {
+    const t = calculateTotals(base({
+      taxMode: 'intra',
+      advancePaid: 250,
+      items: [line({ quantity: 1, rate: 1000, taxRate: 18 })],
+    }));
+    expect(t.baseAmountMinor).toBe(100000);
+    expect(t.cgstMinor).toBe(9000);
+    expect(t.sgstMinor).toBe(9000);
+    expect(t.igstMinor).toBe(0);
+    expect(t.grandTotalMinor).toBe(118000);
+    expect(t.advanceMinor).toBe(25000);
+    expect(t.balanceMinor).toBe(93000);
+  });
+});

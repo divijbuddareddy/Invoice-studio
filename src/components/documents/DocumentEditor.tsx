@@ -13,7 +13,8 @@ import { createDraft, duplicateDocument, isNumberTaken, saveDocument } from '../
 import { sumPayments, paymentsFor } from '../../features/payments/payments';
 import { CURRENCIES } from '../../utils/money';
 import { addDays } from '../../utils/misc';
-import { Checkbox, Loading, NumberInput, Section, Select, StatusBadge, TextArea, TextInput, useAction, useConfirm, EmptyState } from '../ui';
+import { Checkbox, Loading, NumberInput, Section, Select, StatusBadge, TextArea, TextInput, useAction, useConfirm, EmptyState, useToast } from '../ui';
+import { isEmailConfigured, sendInvoiceEmail } from '../../services/email/email';
 import ClientSection, { snapshotFromClient } from './ClientSection';
 import { ChargesEditor, LineItemsEditor } from './LineItemsEditor';
 import TotalsSummary from './TotalsSummary';
@@ -31,6 +32,7 @@ export default function DocumentEditor({ type, id }: { type: DocType; id?: strin
   const location = useLocation();
   const run = useAction();
   const confirm = useConfirm();
+  const toast = useToast();
   const settings = useSettings();
   const payments = usePayments();
   const allDocs = useDocuments();
@@ -201,6 +203,14 @@ export default function DocumentEditor({ type, id }: { type: DocType; id?: strin
     if (!saved) return;
     setDoc(saved);
     setSavedJson(JSON.stringify(saved));
+    if (type === 'invoice' && finalise && settings?.autoSendInvoiceEmail && isEmailConfigured(settings) && saved.client.email.trim()) {
+      try {
+        await sendInvoiceEmail(saved, payments ?? [], settings);
+        toast('success', `Invoice ${saved.number} emailed to ${saved.client.email.trim()}`);
+      } catch (e) {
+        toast('error', `Invoice finalised, but auto-email failed: ${e instanceof Error ? e.message : 'Unknown error'}`);
+      }
+    }
     if (finalise || isNew) {
       setTimeout(() => navigate(finalise ? `/d/${type}/${saved.id}` : `/d/${type}/${saved.id}/edit`, { replace: true }), 0);
     }

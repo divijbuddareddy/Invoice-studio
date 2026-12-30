@@ -110,6 +110,10 @@ const settingsSchema = z.object({
   servicesSeeded: z.boolean().default(true),
   lastBackupAt: str(40),
   readNotificationIds: z.array(str(200)).max(5000).optional().default([]),
+  emailEndpointUrl: str(500).optional().default(''),
+  emailFrom: str(300).optional().default(''),
+  teamReminderEmails: str(1000).optional().default(''),
+  autoSendInvoiceEmail: z.boolean().optional().default(false),
 });
 
 export const backupSchema = z.object({

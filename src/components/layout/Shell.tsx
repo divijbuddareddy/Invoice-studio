@@ -6,7 +6,8 @@ import {
 } from 'lucide-react';
 import { getThemePref, setThemePref, type ThemePref } from '../../services/theme';
 import { BILLING_FREQUENCY_LABEL } from '../../services/domain';
-import { buildInvoiceNotifications } from '../../features/notifications/notifications';
+import { buildInvoiceNotifications, buildPendingPaymentReminders } from '../../features/notifications/notifications';
+import { formatMoney } from '../../utils/money';
 
 function ThemeToggle() {
   const [pref, setPref] = useState<ThemePref>(getThemePref());
@@ -29,7 +30,7 @@ function ThemeToggle() {
 }
 import { findDueRecurrences, generateDueDrafts, type DueItem } from '../../features/documents/actions';
 import { useAction, Modal } from '../ui';
-import { markAllNotificationsRead, markNotificationRead, useCompany, useDocuments, useSettings } from '../../services/storage/db';
+import { markAllNotificationsRead, markNotificationRead, useCompany, useDocuments, usePayments, useSettings } from '../../services/storage/db';
 import { formatDate, todayStr } from '../../utils/misc';
 
 const NAV = [
@@ -113,6 +114,7 @@ export default function Shell() {
   const navigate = useNavigate();
   const company = useCompany();
   const docs = useDocuments();
+  const payments = usePayments();
   const settings = useSettings();
 
   // Recurring check on app open (static hosting cannot run background jobs).
@@ -144,7 +146,14 @@ export default function Shell() {
     () => buildInvoiceNotifications(docs ?? [], settings?.readNotificationIds ?? [], today),
     [docs, settings?.readNotificationIds, today],
   );
-  const unreadCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
+  const pendingReminders = useMemo(
+    () => buildPendingPaymentReminders(docs ?? [], payments ?? [], settings?.readNotificationIds ?? [], today),
+    [docs, payments, settings?.readNotificationIds, today],
+  );
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.read).length + pendingReminders.filter((r) => !r.read).length,
+    [notifications, pendingReminders],
+  );
   const totalPeriods = due.reduce((a, d) => a + d.periods.length, 0);
 
   return (
@@ -261,7 +270,10 @@ export default function Shell() {
                   <button
                     type="button"
                     className="btn-ghost btn-sm"
-                    onClick={() => markAllNotificationsRead(notifications.filter((n) => !n.read).map((n) => n.id))}
+                    onClick={() => markAllNotificationsRead([
+                      ...notifications.filter((n) => !n.read).map((n) => n.id),
+                      ...pendingReminders.filter((r) => !r.read).map((r) => r.id),
+                    ])}
                   >
                     Mark all read
                   </button>
@@ -272,45 +284,111 @@ export default function Shell() {
               </div>
             </div>
             <div className="max-h-96 overflow-y-auto">
-              {notifications.length === 0 ? (
+              {notifications.length === 0 && pendingReminders.length === 0 ? (
                 <p className="px-4 py-8 text-center text-sm text-slate-500">
-                  No upcoming recurring invoice reminders.
+                  No pending payment or recurring invoice reminders.
                 </p>
               ) : (
-                <ul className="divide-y divide-slate-100">
-                  {notifications.map((n) => (
-                    <li key={n.id}>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!n.read) await markNotificationRead(n.id);
-                          setNotifOpen(false);
-                          navigate(`/d/invoice/${n.documentId}`);
-                        }}
-                        className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition hover:bg-slate-50 ${n.read ? 'opacity-60' : ''}`}
-                      >
-                        <span
-                          aria-hidden
-                          className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read ? 'bg-slate-300' : 'bg-brand-600'}`}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-sm font-medium text-slate-900">
-                              {n.invoiceNumber} · {n.clientName}
-                            </span>
-                            <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-                              {n.daysUntilDue === 0 ? 'Due today' : n.daysUntilDue === 1 ? 'In 1 day' : `In ${n.daysUntilDue} days`}
-                            </span>
-                          </div>
-                          <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-slate-500">
-                            <span>{BILLING_FREQUENCY_LABEL[n.frequency]} · {formatDate(n.dueDate)}</span>
-                            {n.read && <span>Read</span>}
-                          </div>
-                        </div>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <div>
+                  {pendingReminders.length > 0 && (
+                    <div>
+                      <div className="border-b border-slate-100 bg-slate-50 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        Pending client payments ({pendingReminders.length})
+                      </div>
+                      <ul className="divide-y divide-slate-100">
+                        {pendingReminders.map((r) => {
+                          const badgeText = r.daysOverdue === null
+                            ? 'Pending'
+                            : r.daysOverdue > 0
+                              ? `Overdue ${r.daysOverdue}d`
+                              : r.daysOverdue === 0
+                                ? 'Due today'
+                                : `Due in ${Math.abs(r.daysOverdue)}d`;
+                          const badgeCls = r.daysOverdue !== null && r.daysOverdue > 0
+                            ? 'bg-red-50 text-red-700'
+                            : r.daysOverdue === 0
+                              ? 'bg-amber-50 text-amber-800'
+                              : 'bg-slate-100 text-slate-700';
+                          return (
+                            <li key={r.id}>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!r.read) await markNotificationRead(r.id);
+                                  setNotifOpen(false);
+                                  navigate(`/d/invoice/${r.documentId}`);
+                                }}
+                                className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition hover:bg-slate-50 ${r.read ? 'opacity-60' : ''}`}
+                              >
+                                <span
+                                  aria-hidden
+                                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${r.read ? 'bg-slate-300' : 'bg-red-500'}`}
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="truncate text-sm font-medium text-slate-900">
+                                      {r.invoiceNumber} · {r.clientName}
+                                    </span>
+                                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${badgeCls}`}>
+                                      {badgeText}
+                                    </span>
+                                  </div>
+                                  <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-slate-500">
+                                    <span className="tabular-nums font-medium text-slate-700">
+                                      Due: {formatMoney(r.balanceMinor, r.currency)}
+                                    </span>
+                                    <span>{r.dueDate ? formatDate(r.dueDate) : 'No due date'}</span>
+                                  </div>
+                                </div>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
+                  {notifications.length > 0 && (
+                    <div>
+                      <div className="border-b border-slate-100 bg-slate-50 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        Recurring billing ({notifications.length})
+                      </div>
+                      <ul className="divide-y divide-slate-100">
+                        {notifications.map((n) => (
+                          <li key={n.id}>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!n.read) await markNotificationRead(n.id);
+                                setNotifOpen(false);
+                                navigate(`/d/invoice/${n.documentId}`);
+                              }}
+                              className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition hover:bg-slate-50 ${n.read ? 'opacity-60' : ''}`}
+                            >
+                              <span
+                                aria-hidden
+                                className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read ? 'bg-slate-300' : 'bg-brand-600'}`}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="truncate text-sm font-medium text-slate-900">
+                                    {n.invoiceNumber} · {n.clientName}
+                                  </span>
+                                  <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                                    {n.daysUntilDue === 0 ? 'Due today' : n.daysUntilDue === 1 ? 'In 1 day' : `In ${n.daysUntilDue} days`}
+                                  </span>
+                                </div>
+                                <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-slate-500">
+                                  <span>{BILLING_FREQUENCY_LABEL[n.frequency]} · {formatDate(n.dueDate)}</span>
+                                  {n.read && <span>Read</span>}
+                                </div>
+                              </div>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           </div>

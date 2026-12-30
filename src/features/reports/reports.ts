@@ -24,6 +24,7 @@ export interface Bucket {
   igstMinor: number;
   otherTaxMinor: number;
   totalMinor: number;
+  advanceMinor: number;
   paidMinor: number;
   outstandingMinor: number;
 }
@@ -43,7 +44,7 @@ export interface Report {
 }
 
 const emptyBucket = (key: string, label: string): Bucket => ({
-  key, label, count: 0, taxableMinor: 0, cgstMinor: 0, sgstMinor: 0, igstMinor: 0, otherTaxMinor: 0, totalMinor: 0, paidMinor: 0, outstandingMinor: 0,
+  key, label, count: 0, taxableMinor: 0, cgstMinor: 0, sgstMinor: 0, igstMinor: 0, otherTaxMinor: 0, totalMinor: 0, advanceMinor: 0, paidMinor: 0, outstandingMinor: 0,
 });
 
 function addTaxes(b: Bucket, t: Totals) {
@@ -60,6 +61,7 @@ function addDoc(b: Bucket, t: Totals) {
   b.taxableMinor += t.taxableMinor + t.chargesMinor;
   addTaxes(b, t);
   b.totalMinor += t.grandTotalMinor;
+  b.advanceMinor += t.advanceMinor;
   b.paidMinor += Math.min(t.paidMinor, t.grandTotalMinor);
   b.outstandingMinor += Math.max(0, t.balanceMinor);
 }
@@ -150,8 +152,8 @@ const amt = (minor: number, cur: string) => fromMinor(minor, cur);
 
 export function documentsCsv(docs: DocumentRecord[], payments: Payment[]): Cell[][] {
   const header = [
-    'Type', 'Number', 'Status', 'Date', 'Due / valid until', 'Client', 'Client GSTIN', 'Place of supply', 'Currency', 'Taxable value',
-    'CGST', 'SGST', 'IGST', 'Other tax', 'Grand total', 'Paid', 'Balance', 'Project', 'PO reference', 'Linked document', 'Custom fields',
+    'Type', 'Number', 'Status', 'Date', 'Due / valid until', 'Client', 'Client GSTIN', 'Place of supply', 'Currency', 'Base amount',
+    'CGST', 'SGST', 'IGST', 'Other tax', 'Total invoice amount', 'Advance payment', 'Paid', 'Balance', 'Project', 'PO reference', 'Linked document', 'Custom fields',
   ];
   const rows = docs.map((d) => {
     const { totals, status } = docSummary(d, payments);
@@ -161,7 +163,7 @@ export function documentsCsv(docs: DocumentRecord[], payments: Payment[]): Cell[
       DOC_META[d.type].label, d.number, STATUS_LABEL[status], d.issueDate, d.dueDate, d.client.name, d.client.gstin,
       d.placeOfSupply ? stateLabel(d.placeOfSupply) : '', d.currency, amt(totals.taxableMinor + totals.chargesMinor, d.currency),
       amt(b.cgstMinor, d.currency), amt(b.sgstMinor, d.currency), amt(b.igstMinor, d.currency), amt(b.otherTaxMinor, d.currency),
-      amt(totals.grandTotalMinor, d.currency), amt(totals.paidMinor, d.currency), amt(totals.balanceMinor, d.currency),
+      amt(totals.grandTotalMinor, d.currency), amt(totals.advanceMinor, d.currency), amt(totals.paidMinor, d.currency), amt(totals.balanceMinor, d.currency),
       d.projectName, d.poReference, d.referenceNumber,
       (d.customFields ?? []).filter((x) => x.value.trim()).map((x) => `${x.label}: ${x.value}`).join('; '),
     ];
@@ -206,9 +208,9 @@ export function summaryCsv(r: Report): Cell[][] {
   const c = r.currency;
   const row = (b: Bucket, extra: Cell[] = []) => [
     b.label, b.count, amt(b.taxableMinor, c), amt(b.cgstMinor, c), amt(b.sgstMinor, c), amt(b.igstMinor, c), amt(b.otherTaxMinor, c),
-    amt(b.totalMinor, c), amt(b.paidMinor, c), amt(b.outstandingMinor, c), ...extra,
+    amt(b.totalMinor, c), amt(b.advanceMinor, c), amt(b.paidMinor, c), amt(b.outstandingMinor, c), ...extra,
   ];
-  const head = ['Taxable value', 'CGST', 'SGST', 'IGST', 'Other tax', 'Total', 'Paid', 'Outstanding'];
+  const head = ['Base amount', 'CGST', 'SGST', 'IGST', 'Other tax', 'Total invoice amount', 'Advance payment', 'Paid', 'Outstanding'];
   return [
     [`Summary (${c})`],
     ['Period', 'Invoices', ...head, 'Received in period'],

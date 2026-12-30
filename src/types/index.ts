@@ -287,4 +287,8 @@ export interface AppSettings {
   servicesSeeded: boolean;
   lastBackupAt: string;
   readNotificationIds?: string[];
+  emailEndpointUrl?: string;
+  emailFrom?: string;
+  teamReminderEmails?: string;
+  autoSendInvoiceEmail?: boolean;
 }

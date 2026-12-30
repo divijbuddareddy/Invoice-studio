@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, Archive, ArchiveRestore, Copy, Download, FileMinus, FilePlus, Pencil, Printer, Receipt, Repeat, Trash2, ArrowRightLeft, ShieldAlert, Share2,
+  ArrowLeft, Archive, ArchiveRestore, Copy, Download, FileMinus, FilePlus, Mail, Pencil, Printer, Receipt, Repeat, Trash2, ArrowRightLeft, ShieldAlert, Share2,
 } from 'lucide-react';
+import { isEmailConfigured, sendClientPaymentReminder, sendInvoiceEmail } from '../../services/email/email';
 import ShareDialog from './ShareDialog';
 import type { Payment } from '../../types';
 import type { DocStatus, DocumentRecord, Frequency } from '../../types';
@@ -13,7 +14,7 @@ import { convertToInvoice, duplicateDocument, noteFromInvoice, overrideStatus, r
 import { docSummary, paymentsFor } from '../../features/payments/payments';
 import { formatMoney, toMinor } from '../../utils/money';
 import { addressLines, formatDate, nowIso, todayStr, uid } from '../../utils/misc';
-import { EmptyState, Loading, Modal, Section, Select, StatusBadge, TextInput, useAction, useConfirm } from '../ui';
+import { EmptyState, Loading, Modal, Section, Select, StatusBadge, TextInput, useAction, useConfirm, useToast } from '../ui';
 import TotalsSummary from './TotalsSummary';
 import PdfPreview from './PdfPreview';
 import PaymentDialog from '../receipt/PaymentDialog';
@@ -36,7 +37,9 @@ export default function DocumentView({ id }: { id: string }) {
   const navigate = useNavigate();
   const run = useAction();
   const confirm = useConfirm();
+  const toast = useToast();
   const { exportDoc, exportReceipt } = usePdfExport();
+  const [emailBusy, setEmailBusy] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [recurOpen, setRecurOpen] = useState(false);
@@ -113,6 +116,52 @@ export default function DocumentView({ id }: { id: string }) {
         <button className="btn-primary" onClick={() => exportDoc(doc, payments ?? [], 'download')}><Download size={15} /> Download PDF</button>
         <button className="btn-secondary" onClick={() => exportDoc(doc, payments ?? [], 'print')}><Printer size={15} /> Print</button>
         <button className="btn-secondary" onClick={() => setShare({})}><Share2 size={15} /> Share</button>
+        {doc.type === 'invoice' && doc.status !== 'draft' && (
+          <button
+            className="btn-secondary"
+            disabled={emailBusy}
+            onClick={async () => {
+              if (!isEmailConfigured(settings)) {
+                toast('info', 'Configure your Resend endpoint in Settings → Email & reminders first.');
+                return;
+              }
+              setEmailBusy(true);
+              try {
+                await sendInvoiceEmail(doc, payments ?? [], settings);
+                toast('success', `Invoice emailed to ${doc.client.email}`);
+              } catch (e) {
+                toast('error', e instanceof Error ? e.message : 'Failed to send email');
+              } finally {
+                setEmailBusy(false);
+              }
+            }}
+          >
+            <Mail size={15} /> Email invoice
+          </button>
+        )}
+        {doc.type === 'invoice' && doc.status !== 'draft' && status !== 'cancelled' && totals.balanceMinor > 0 && (
+          <button
+            className="btn-secondary"
+            disabled={emailBusy}
+            onClick={async () => {
+              if (!isEmailConfigured(settings)) {
+                toast('info', 'Configure your Resend endpoint in Settings → Email & reminders first.');
+                return;
+              }
+              setEmailBusy(true);
+              try {
+                await sendClientPaymentReminder(doc, payments ?? [], settings);
+                toast('success', `Payment reminder emailed to ${doc.client.email}`);
+              } catch (e) {
+                toast('error', e instanceof Error ? e.message : 'Failed to send reminder');
+              } finally {
+                setEmailBusy(false);
+              }
+            }}
+          >
+            <Mail size={15} /> Email reminder
+          </button>
+        )}
         <button className="btn-secondary" onClick={edit}><Pencil size={15} /> {doc.status === 'draft' ? 'Edit draft' : 'Revise'}</button>
         {doc.status !== 'draft' && <Link className="btn-ghost" to={`/d/${doc.type}/${doc.id}/edit`}><Pencil size={15} /> Edit this record</Link>}
         <button className="btn-secondary" onClick={async () => {

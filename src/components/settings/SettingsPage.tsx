@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Building2, Palette, Hash, DatabaseBackup, Upload, Trash2, Download, Eye, ImagePlus, ShieldCheck, ListPlus, Plus } from 'lucide-react';
+import { Building2, Palette, Hash, DatabaseBackup, Upload, Trash2, Download, Eye, ImagePlus, ShieldCheck, ListPlus, Plus, Mail } from 'lucide-react';
 import type { AppSettings, BankDetails, CompanyProfile, CustomFieldDef, NumberingKey, PdfFont, LogoAlign, StoredImage, TaxMode, TemplateId, PaymentTermsKey } from '../../types';
 import { DOC_TYPES } from '../../types';
 import { loadUnicodeFont } from '../../services/pdf/fonts';
@@ -16,6 +16,7 @@ import { buildDocumentPdf, pdfBlobUrl } from '../../services/pdf/pdf';
 import { processImageUpload } from '../../utils/image';
 import { CURRENCIES } from '../../utils/money';
 import { checkOptional, formatDate, isEmail, isGstin, isHexColor, isPan, isPhone, isUpi, isUrl } from '../../utils/misc';
+import { parseEmailList, postEmail } from '../../services/email/email';
 import { Checkbox, Loading, Modal, NumberInput, PageHeader, Section, Select, TextArea, TextInput, useAction, useConfirm, useToast } from '../ui';
 import AddressFields from '../forms/AddressFields';
 
@@ -24,6 +25,7 @@ const TABS = [
   { id: 'branding', label: 'Branding & templates', icon: Palette },
   { id: 'numbering', label: 'Numbering & defaults', icon: Hash },
   { id: 'fields', label: 'Custom fields', icon: ListPlus },
+  { id: 'email', label: 'Email & reminders', icon: Mail },
   { id: 'backup', label: 'Backup & data', icon: DatabaseBackup },
 ] as const;
 
@@ -45,6 +47,7 @@ export default function SettingsPage() {
       {tab === 'branding' && <BrandingTab />}
       {tab === 'numbering' && <NumberingTab />}
       {tab === 'fields' && <CustomFieldsTab />}
+      {tab === 'email' && <EmailTab />}
       {tab === 'backup' && <BackupTab />}
     </div>
   );
@@ -563,6 +566,87 @@ function BackupTab() {
           </div>
         )}
       </Modal>
+    </div>
+  );
+}
+
+function EmailTab() {
+  const settings = useSettings();
+  const [s, setS] = useState<AppSettings | null>(null);
+  const [testing, setTesting] = useState(false);
+  const run = useAction();
+  const toast = useToast();
+
+  useEffect(() => {
+    if (settings && !s) setS(structuredClone(settings));
+  }, [settings, s]);
+
+  if (!s) return <Loading />;
+
+  const sendTest = async () => {
+    const endpoint = (s.emailEndpointUrl ?? '').trim();
+    const from = (s.emailFrom ?? '').trim();
+    const to = parseEmailList(s.teamReminderEmails);
+    if (!endpoint || !from || to.length === 0) {
+      toast('error', 'Enter the Email Endpoint URL, Sender From email, and at least one Team Reminder email first.');
+      return;
+    }
+    setTesting(true);
+    try {
+      await postEmail(endpoint, {
+        from,
+        to: [to[0]],
+        subject: 'Software Invoice Studio — Test Email',
+        text: 'Your Resend email relay is connected and working!',
+        html: '<p>Your <strong>Software Invoice Studio</strong> Resend email relay is connected and working!</p>',
+      });
+      toast('success', `Test email sent to ${to[0]}`);
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Test email failed');
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <div className="max-w-3xl space-y-5">
+      <Section title="Resend Email Relay">
+        <p className="mb-3 text-sm text-slate-600">Connect a serverless endpoint (<code>api/send-email.ts</code>) that holds your <code>RESEND_API_KEY</code> safely on the server.</p>
+        <div className="space-y-3">
+          <TextInput
+            label="Email endpoint URL"
+            placeholder="/api/send-email or https://your-app.vercel.app/api/send-email"
+            value={s.emailEndpointUrl ?? ''}
+            onChange={(e) => setS({ ...s, emailEndpointUrl: e.target.value })}
+            hint="Deploy api/send-email.ts on Vercel (or Cloudflare Workers) with RESEND_API_KEY set in environment variables."
+          />
+          <TextInput
+            label="Sender From address"
+            placeholder="Invoices <onboarding@resend.dev>"
+            value={s.emailFrom ?? ''}
+            onChange={(e) => setS({ ...s, emailFrom: e.target.value })}
+            hint="Use a verified Resend domain, or onboarding@resend.dev for testing."
+          />
+          <TextInput
+            label="Team reminder emails"
+            placeholder="finance@company.com, ops@company.com"
+            value={s.teamReminderEmails ?? ''}
+            onChange={(e) => setS({ ...s, teamReminderEmails: e.target.value })}
+            hint="Comma-separated team emails for Payment Reminder for Us."
+          />
+          <Checkbox
+            label="Automatically email invoice PDF to the client when finalised"
+            checked={Boolean(s.autoSendInvoiceEmail)}
+            onChange={(v) => setS({ ...s, autoSendInvoiceEmail: v })}
+          />
+        </div>
+      </Section>
+      <div className="flex flex-wrap gap-2">
+        <button className="btn-primary" onClick={() => run(() => saveSettings(s), 'Email settings saved')}>Save email settings</button>
+        <button className="btn-secondary" onClick={sendTest} disabled={testing}>
+          <Mail size={15} /> {testing ? 'Sending test…' : 'Send test email'}
+        </button>
+      </div>
     </div>
   );
 }

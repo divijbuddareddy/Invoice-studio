@@ -15,13 +15,13 @@ export default function TotalsSummary({ totals, showPaid, discountLabel }: { tot
       <Row label="Subtotal" value={f(totals.subtotalMinor)} />
       {totals.lineDiscountMinor > 0 && <Row label="Line discounts" value={`−${f(totals.lineDiscountMinor)}`} />}
       {totals.invoiceDiscountMinor > 0 && <Row label={`Invoice discount${discountLabel ?? ''}`} value={`−${f(totals.invoiceDiscountMinor)}`} />}
-      <Row label="Taxable value" value={f(totals.taxableMinor - totals.nonTaxableMinor)} />
+      <Row label="Base amount" value={f(totals.baseAmountMinor)} />
       {totals.nonTaxableMinor > 0 && <Row label="Zero-rated / exempt / non-GST" value={f(totals.nonTaxableMinor)} />}
       {totals.charges.map((ch) => <Row key={ch.id} label={ch.label || 'Additional charge'} value={f(ch.amountMinor)} />)}
       {totals.taxRows.map((t) => <Row key={`${t.label}${t.rate}`} label={`${t.label} @ ${t.rate}%`} value={f(t.taxMinor)} />)}
       {totals.roundOffMinor !== 0 && <Row label="Round off" value={f(totals.roundOffMinor)} />}
       <div className="my-1 border-t border-slate-200" />
-      <Row label={showPaid && totals.tdsMinor > 0 ? 'Total invoice amount' : 'Grand total'} value={f(totals.grandTotalMinor)} strong />
+      <Row label="Total invoice amount" value={f(totals.grandTotalMinor)} strong />
       {showPaid && totals.tdsMinor > 0 && (
         <>
           <Row label={`Less: TDS @ ${totals.tdsRate}% on ${f(totals.tdsBaseMinor)}`} value={`−${f(totals.tdsMinor)}`} />
@@ -30,7 +30,8 @@ export default function TotalsSummary({ totals, showPaid, discountLabel }: { tot
       )}
       {showPaid && (
         <>
-          <Row label="Advance / amount paid" value={f(totals.paidMinor)} />
+          {totals.advanceMinor > 0 && <Row label="Advance payment" value={f(totals.advanceMinor)} />}
+          <Row label="Total paid" value={f(totals.paidMinor)} />
           <Row label="Balance due" value={f(totals.balanceMinor)} strong />
         </>
       )}
