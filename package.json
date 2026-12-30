@@ -6,6 +6,7 @@
   "description": "Client-side invoice and business-document generator for software and IT companies.",
   "scripts": {
     "dev": "vite",
+    "start": "node server.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
